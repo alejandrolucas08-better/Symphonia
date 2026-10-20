@@ -213,9 +213,9 @@ func (s *Store) GoogleUser(ctx context.Context, subject, email, name string) (*u
 	}
 	defer tx.Rollback(ctx)
 	u := &user.User{}
-	err = tx.QueryRow(ctx, `SELECT u.id,u.name,u.email,COALESCE(u.password_hash,''),u.created_at,u.updated_at,u.email_verified_at,u.auth_version
+	err = tx.QueryRow(ctx, `SELECT u.id,u.name,u.email,COALESCE(u.password_hash,''),u.created_at,u.updated_at,u.email_verified_at,u.auth_version,u.bio,u.phone
 		FROM oauth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='google' AND i.subject=$1`, subject).
-		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion)
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion, &u.Bio, &u.Phone)
 	if err == nil {
 		u.HasPassword = u.PasswordHash != ""
 		u.GoogleLinked = true
@@ -260,9 +260,9 @@ func (s *Store) AppleUser(ctx context.Context, subject, email, name string) (*us
 	}
 	defer tx.Rollback(ctx)
 	u := &user.User{}
-	err = tx.QueryRow(ctx, `SELECT u.id,u.name,u.email,COALESCE(u.password_hash,''),u.created_at,u.updated_at,u.email_verified_at,u.auth_version
+	err = tx.QueryRow(ctx, `SELECT u.id,u.name,u.email,COALESCE(u.password_hash,''),u.created_at,u.updated_at,u.email_verified_at,u.auth_version,u.bio,u.phone
 		FROM oauth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='apple' AND i.subject=$1`, subject).
-		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion)
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion, &u.Bio, &u.Phone)
 	if err == nil {
 		u.HasPassword = u.PasswordHash != ""
 		u.GoogleLinked = false
@@ -274,9 +274,9 @@ func (s *Store) AppleUser(ctx context.Context, subject, email, name string) (*us
 	if !user.ValidateEmail(email) {
 		return nil, user.ErrInvalidEmail
 	}
-	if err = tx.QueryRow(ctx, `SELECT id,name,email,COALESCE(password_hash,''),created_at,updated_at,email_verified_at,auth_version
+	if err = tx.QueryRow(ctx, `SELECT id,name,email,COALESCE(password_hash,''),created_at,updated_at,email_verified_at,auth_version,bio,phone
 		FROM users WHERE LOWER(email)=LOWER($1) FOR UPDATE`, email).
-		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion); err != nil {
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion, &u.Bio, &u.Phone); err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}

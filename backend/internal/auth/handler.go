@@ -42,6 +42,8 @@ type userResponse struct {
 	EmailVerified bool   `json:"email_verified"`
 	HasPassword   bool   `json:"has_password"`
 	GoogleLinked  bool   `json:"google_linked"`
+	Bio           string `json:"bio"`
+	Phone         string `json:"phone"`
 }
 
 func sanitizeUser(u *user.User) userResponse {
@@ -53,6 +55,8 @@ func sanitizeUser(u *user.User) userResponse {
 		EmailVerified: u.EmailVerifiedAt != nil,
 		HasPassword:   u.HasPassword,
 		GoogleLinked:  u.GoogleLinked,
+		Bio:           u.Bio,
+		Phone:         u.Phone,
 	}
 }
 
@@ -345,6 +349,28 @@ func (h *Handler) Session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writeJSON(w, http.StatusOK, sanitizeUser(u))
+}
+
+type profileRequest struct {
+	Name  string `json:"name"`
+	Bio   string `json:"bio"`
+	Phone string `json:"phone"`
+}
+
+func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+	var req profileRequest
+	if !decodeJSON(w, r, &req) { return }
+	id, _ := UserIDFromContext(r.Context())
+	u, err := h.users.UpdateProfile(r.Context(), id, req.Name, req.Bio, req.Phone)
+	if err != nil {
+		if errors.Is(err, user.ErrUserNotFound) || err.Error() == "invalid profile" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid profile"})
+			return
+		}
+		h.internalError(w, "update profile", err)
+		return
+	}
 	writeJSON(w, http.StatusOK, sanitizeUser(u))
 }
 

@@ -85,6 +85,7 @@ func main() {
 	mux.HandleFunc("GET /api/auth/google/callback", googleOAuth.Callback)
 	mux.HandleFunc("POST /api/auth/google/finish", authHandler.FinishGoogle)
 	mux.HandleFunc("GET /api/session", requireAuth(authHandler.Session))
+	mux.HandleFunc("PATCH /api/profile", requireAuth(authHandler.UpdateProfile))
 	mux.HandleFunc("POST /api/calls", requireAuth(callHandler.Create))
 	mux.HandleFunc("GET /api/calls/{code}", requireAuth(callHandler.Get))
 	mux.HandleFunc("GET /api/calls/{code}/status", requireAuth(callHandler.Get))

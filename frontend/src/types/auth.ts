@@ -6,6 +6,8 @@ export type AuthUser = {
   email_verified: boolean;
   has_password: boolean;
   google_linked: boolean;
+  bio?: string;
+  phone?: string;
 };
 
 export type LoginPayload = {

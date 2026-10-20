@@ -5,7 +5,10 @@ import { useAuth } from "../hooks/useAuth";
 import { api, userFacingError } from "../services/api";
 
 export function ChangePassword() {
-  const { user, token, replaceToken } = useAuth();
+  const { user, token, replaceToken, updateUser } = useAuth();
+  const [profileError, setProfileError] = useState("");
+  const [profileSuccess, setProfileSuccess] = useState(false);
+  const [profilePending, setProfilePending] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [pending, setPending] = useState(false);
@@ -24,6 +27,24 @@ export function ChangePassword() {
       <p className="eyebrow">SUA CONTA</p>
       <h1>Alterar senha</h1>
       <p className="muted">{user?.email}</p>
+      <form onSubmit={async (event) => {
+        event.preventDefault();
+        if (!token || !user) return;
+        const data = new FormData(event.currentTarget);
+        setProfileError(""); setProfileSuccess(false); setProfilePending(true);
+        try {
+          const result = await api.updateProfile(token, { name: String(data.get("name") ?? ""), bio: String(data.get("bio") ?? ""), phone: String(data.get("phone") ?? "") });
+          updateUser(result.data); setProfileSuccess(true);
+        } catch (err) { setProfileError(userFacingError(err)); }
+        finally { setProfilePending(false); }
+      }}>
+        <div className="field"><label htmlFor="profile-name">nome</label><input id="profile-name" name="name" defaultValue={user?.name} maxLength={60} required /></div>
+        <div className="field"><label htmlFor="profile-bio">bio</label><textarea id="profile-bio" name="bio" defaultValue={user?.bio} maxLength={500} /></div>
+        <div className="field"><label htmlFor="profile-phone">telefone</label><input id="profile-phone" name="phone" type="tel" defaultValue={user?.phone} maxLength={30} /></div>
+        {profileError && <p className="error-message" role="alert">{profileError}</p>}
+        {profileSuccess && <p role="status">Perfil atualizado com sucesso.</p>}
+        <button className="action-link form-submit" type="submit" disabled={profilePending}>{profilePending ? "salvando..." : "Salvar perfil"}</button>
+      </form>
       {googleError && <p className="error-message" role="alert">{googleError === "google_email_mismatch" ? "Use no Google o mesmo e-mail desta conta." : "Não foi possível vincular esta conta ao Google."}</p>}
       {user?.google_linked ? <p className="account-provider-status">Google vinculado</p> : googleAvailable && <button className="oauth-button account-link-google" type="button" disabled={linkPending} onClick={async () => {
         if (!token) return;

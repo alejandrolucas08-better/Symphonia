@@ -16,6 +16,7 @@ type AuthState = {
   register: (payload: RegisterPayload) => Promise<void>;
   completeSession: (user: AuthUser, token: string) => void;
   replaceToken: (token: string) => void;
+  updateUser: (user: AuthUser) => void;
   logout: () => void;
 };
 
@@ -110,17 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeToken(nextToken);
   }, []);
 
+  const updateUser = useCallback((nextUser: AuthUser) => setUser(nextUser), []);
+
   const logout = useCallback(() => {
     clearAuth();
   }, [clearAuth]);
 
   return (
     <AuthContext.Provider
-      value={{ user, token, loading, login, register, completeSession: applyAuth, replaceToken, logout }}
+      value={{ user, token, loading, login, register, completeSession: applyAuth, replaceToken, updateUser, logout }}
     >
       {children}
     </AuthContext.Provider>
   );
 }
-
 

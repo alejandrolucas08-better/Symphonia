@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,8 @@ type User struct {
 	AuthVersion     int        `json:"-"`
 	HasPassword     bool       `json:"has_password"`
 	GoogleLinked    bool       `json:"google_linked"`
+	Bio             string     `json:"bio"`
+	Phone           string     `json:"phone"`
 }
 
 func ValidateEmail(email string) bool {
@@ -88,11 +91,11 @@ func (r *Repository) Create(ctx context.Context, name, email, password string) (
 func (r *Repository) FindByEmail(ctx context.Context, email string) (*User, error) {
 	user := &User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version,
-		 EXISTS(SELECT 1 FROM oauth_identities WHERE provider='google' AND user_id=users.id)
+		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version, bio, phone,
+			 EXISTS(SELECT 1 FROM oauth_identities WHERE provider='google' AND user_id=users.id)
 		 FROM users WHERE LOWER(email) = LOWER($1)`,
 		email,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.GoogleLinked)
+	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.Bio, &user.Phone, &user.GoogleLinked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound
 	}
@@ -106,10 +109,10 @@ func (r *Repository) FindByEmail(ctx context.Context, email string) (*User, erro
 func (r *Repository) FindByID(ctx context.Context, id int64) (*User, error) {
 	user := &User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version,
-		 EXISTS(SELECT 1 FROM oauth_identities WHERE provider='google' AND user_id=users.id)
+		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version, bio, phone,
+			 EXISTS(SELECT 1 FROM oauth_identities WHERE provider='google' AND user_id=users.id)
 		 FROM users WHERE id = $1`, id,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.GoogleLinked)
+	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.Bio, &user.Phone, &user.GoogleLinked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound
 	}
@@ -118,6 +121,21 @@ func (r *Repository) FindByID(ctx context.Context, id int64) (*User, error) {
 	}
 	user.HasPassword = user.PasswordHash != ""
 	return user, nil
+}
+
+func (r *Repository) UpdateProfile(ctx context.Context, id int64, name, bio, phone string) (*User, error) {
+	name, bio, phone = strings.TrimSpace(name), strings.TrimSpace(bio), strings.TrimSpace(phone)
+	if len([]rune(name)) < 1 || len([]rune(name)) > 60 || len([]rune(bio)) > 500 || len([]rune(phone)) > 30 {
+		return nil, errors.New("invalid profile")
+	}
+	u := &User{}
+	err := r.db.QueryRow(ctx, `UPDATE users SET name=$1,bio=$2,phone=$3,updated_at=NOW() WHERE id=$4
+		RETURNING id,name,email,COALESCE(password_hash,''),created_at,updated_at,email_verified_at,auth_version,bio,phone`, name, bio, phone, id).
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion, &u.Bio, &u.Phone)
+	if errors.Is(err, pgx.ErrNoRows) { return nil, ErrUserNotFound }
+	if err != nil { return nil, fmt.Errorf("update profile: %w", err) }
+	u.HasPassword = u.PasswordHash != ""
+	return u, nil
 }
 
 func (u *User) CheckPassword(password string) bool {

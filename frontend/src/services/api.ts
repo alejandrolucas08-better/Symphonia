@@ -80,6 +80,7 @@ const errorMessages: Record<string, string> = {
   "Apple sign-in is unavailable": "O login com Apple está indisponível.",
   "invalid Apple identity token": "Não foi possível validar sua identidade Apple.",
   "Apple identity token and nonce are required": "A autenticação Apple está incompleta.",
+  "invalid profile": "Confira os dados do perfil.",
 };
 
 export function userFacingError(err: unknown): string {
@@ -108,6 +109,10 @@ export const api = {
     return request<AuthUser>("/api/session", {
       headers: { Authorization: `Bearer ${token}` },
     });
+  },
+
+  async updateProfile(token: string, payload: { name: string; bio: string; phone: string }) {
+    return request<AuthUser>("/api/profile", { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
   },
 
   async providers() {
