@@ -54,6 +54,23 @@ func (s *Store) RefreshSession(ctx context.Context, refresh, device string) (Ses
 	return Session{AccessToken: access, RefreshToken: next}, nil
 }
 
+func (s *Store) Reauthenticate(ctx context.Context, userID, sessionID int64, password string) error {
+	var hash *string
+	if err := s.db.QueryRow(ctx, `SELECT password_hash FROM users WHERE id=$1`, userID).Scan(&hash); err != nil { return err }
+	if hash == nil || bcrypt.CompareHashAndPassword([]byte(*hash), []byte(password)) != nil { return ErrWrongPassword }
+	_, err := s.db.Exec(ctx, `UPDATE auth_sessions SET reauthenticated_at=NOW(),last_seen_at=NOW() WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL`, sessionID, userID); return err
+}
+
+func (s *Store) DeleteAccount(ctx context.Context, userID, sessionID int64) (string, error) {
+	tx, err := s.db.Begin(ctx); if err != nil { return "", err }; defer tx.Rollback(ctx)
+	var photo string; var reauth *time.Time
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(u.profile_photo_key,''),s.reauthenticated_at FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND s.revoked_at IS NULL FOR UPDATE`, userID, sessionID).Scan(&photo, &reauth); err != nil { return "", err }
+	if reauth == nil || time.Since(*reauth) > 15*time.Minute { return "", errors.New("recent reauthentication required") }
+	if _, err = tx.Exec(ctx, `DELETE FROM oauth_identities WHERE user_id=$1`, userID); err != nil { return "", err }; if _, err = tx.Exec(ctx, `DELETE FROM auth_tokens WHERE user_id=$1`, userID); err != nil { return "", err }
+	if _, err = tx.Exec(ctx, `UPDATE users SET name='Conta excluída',email='deleted-'||id||'@invalid.local',password_hash=NULL,email_verified_at=NULL,bio='',phone='',profile_photo_key=NULL,profile_photo_url=NULL,auth_version=auth_version+1,deleted_at=NOW(),updated_at=NOW() WHERE id=$1`, userID); err != nil { return "", err }; if _, err = tx.Exec(ctx, `DELETE FROM auth_sessions WHERE user_id=$1`, userID); err != nil { return "", err }
+	return photo, tx.Commit(ctx)
+}
+
 
 func randomToken() (string, error) {
 	b := make([]byte, 32)

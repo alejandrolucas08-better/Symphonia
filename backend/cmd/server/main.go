@@ -87,6 +87,8 @@ func main() {
 	mux.HandleFunc("POST /api/auth/google/finish", authHandler.FinishGoogle)
 	mux.HandleFunc("GET /api/session", requireAuth(authHandler.Session))
 	mux.HandleFunc("POST /api/sessions/revoke-others", requireAuth(authHandler.LogoutOtherSessions))
+	mux.HandleFunc("POST /api/account/reauthenticate", requireAuth(authHandler.Reauthenticate))
+	mux.HandleFunc("DELETE /api/account", requireAuth(authHandler.DeleteAccount))
 	mux.HandleFunc("PATCH /api/profile", requireAuth(authHandler.UpdateProfile))
 	mux.HandleFunc("POST /api/profile/photo", requireAuth(authHandler.UploadProfilePhoto))
 	mux.HandleFunc("DELETE /api/profile/photo", requireAuth(authHandler.RemoveProfilePhoto))

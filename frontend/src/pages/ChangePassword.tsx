@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AppHeader } from "../components/layout/AppHeader";
 import { useAuth } from "../hooks/useAuth";
 import { api, userFacingError } from "../services/api";
@@ -18,6 +18,7 @@ export function ChangePassword() {
   const [photoError, setPhotoError] = useState("");
   const [photoPending, setPhotoPending] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const googleError = new URLSearchParams(location.search).get("google_error");
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export function ChangePassword() {
         }
       }}>{linkPending ? "Conectando..." : "Vincular Google"}</button>}
       {linkError && <p className="error-message" role="alert">{linkError}</p>}
+      <section aria-labelledby="security-title"><h2 id="security-title">Segurança da conta</h2><button type="button" className="action-link" onClick={async () => { if (!token) return; try { await api.revokeOtherSessions(token); setSuccess(true); } catch (err) { setError(userFacingError(err)); } }}>Sair de outros dispositivos</button><h2>Excluir conta</h2><p className="muted">Essa ação anonimiza seus dados conforme a LGPD e não pode ser desfeita.</p><form onSubmit={async (event) => { event.preventDefault(); if (!token) return; const data = new FormData(event.currentTarget); setError(""); setPending(true); try { await api.reauthenticate(token, String(data.get("delete_password") ?? "")); await api.deleteAccount(token, String(data.get("confirmation") ?? "")); navigate("/"); } catch (err) { setError(userFacingError(err)); } finally { setPending(false); } }}><div className="field"><label htmlFor="delete-password">senha atual</label><input id="delete-password" name="delete_password" type="password" required /></div><div className="field"><label htmlFor="delete-confirmation">digite EXCLUIR MINHA CONTA</label><input id="delete-confirmation" name="confirmation" required /></div><button className="action-link form-submit" type="submit" disabled={pending}>{pending ? "excluindo..." : "Excluir minha conta"}</button></form></section>
       {!user?.has_password ? <p>Esta conta usa o Google. <Link to="/forgot-password">Defina uma senha por e-mail</Link>.</p> : (
         <form onSubmit={async (event) => {
           event.preventDefault(); setError(""); setSuccess(false);

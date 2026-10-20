@@ -13,6 +13,7 @@ import (
 	"log"
 	"math/big"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -27,6 +28,16 @@ type AppleOAuth struct {
 	client  *http.Client
 	jwksURL string
 	clientID string
+}
+
+func RevokeConfiguredApple(ctx context.Context) error {
+	token, clientID, secret := strings.TrimSpace(os.Getenv("APPLE_REVOCATION_TOKEN")), strings.TrimSpace(os.Getenv("APPLE_CLIENT_ID")), strings.TrimSpace(os.Getenv("APPLE_CLIENT_SECRET"))
+	if token == "" && clientID == "" && secret == "" { return nil }
+	if token == "" || clientID == "" || secret == "" { return errors.New("Apple revocation configuration is incomplete") }
+	form := url.Values{"client_id": {clientID}, "client_secret": {secret}, "token": {token}, "token_type_hint": {"refresh_token"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://appleid.apple.com/auth/revoke", strings.NewReader(form.Encode())); if err != nil { return err }
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded"); res, err := (&http.Client{Timeout: 10*time.Second}).Do(req); if err != nil { return err }; defer res.Body.Close()
+	if res.StatusCode != http.StatusOK { return fmt.Errorf("Apple revoke HTTP %d", res.StatusCode) }; return nil
 }
 
 

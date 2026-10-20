@@ -39,6 +39,8 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 type refreshRequest struct { RefreshToken string `json:"refresh_token"` }
+type reauthenticateRequest struct { Password string `json:"password"` }
+type deleteAccountRequest struct { Confirmation string `json:"confirmation"` }
 
 type userResponse struct {
 	ID            int64  `json:"id"`
@@ -367,6 +369,10 @@ func (h *Handler) Session(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) { var req refreshRequest; if !decodeJSON(w, r, &req) { return }; session, err := h.store.RefreshSession(r.Context(), req.RefreshToken, r.UserAgent()); if err != nil { writeJSON(w, http.StatusUnauthorized, map[string]string{"error":"invalid or expired refresh token"}); return }; w.Header().Set("Authorization", "Bearer "+session.AccessToken); w.Header().Set("X-Refresh-Token", session.RefreshToken); writeJSON(w, http.StatusOK, map[string]string{"message":"session refreshed"}) }
 
 func (h *Handler) LogoutOtherSessions(w http.ResponseWriter, r *http.Request) { uid, _ := UserIDFromContext(r.Context()); sid, ok := SessionIDFromContext(r.Context()); if !ok { writeJSON(w, http.StatusConflict, map[string]string{"error":"session does not support device management"}); return }; if err := h.store.RevokeOtherSessions(r.Context(), uid, sid); err != nil { h.internalError(w, "revoke sessions", err); return }; writeJSON(w, http.StatusOK, map[string]string{"message":"other sessions revoked"}) }
+
+func (h *Handler) Reauthenticate(w http.ResponseWriter, r *http.Request) { var req reauthenticateRequest; if !decodeJSON(w, r, &req) { return }; uid, _ := UserIDFromContext(r.Context()); sid, ok := SessionIDFromContext(r.Context()); if !ok { writeJSON(w, http.StatusConflict, map[string]string{"error":"session does not support reauthentication"}); return }; if err := h.store.Reauthenticate(r.Context(), uid, sid, req.Password); err != nil { h.actionError(w, "reauthenticate", err); return }; writeJSON(w, http.StatusOK, map[string]string{"message":"identity confirmed"}) }
+
+func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) { var req deleteAccountRequest; if !decodeJSON(w, r, &req) { return }; if req.Confirmation != "EXCLUIR MINHA CONTA" { writeJSON(w, http.StatusBadRequest, map[string]string{"error":"type EXCLUIR MINHA CONTA to confirm"}); return }; uid, _ := UserIDFromContext(r.Context()); sid, ok := SessionIDFromContext(r.Context()); if !ok { writeJSON(w, http.StatusConflict, map[string]string{"error":"session does not support account deletion"}); return }; if err := RevokeConfiguredApple(r.Context()); err != nil { h.internalError(w, "revoke Apple identity", err); return }; old, err := h.store.DeleteAccount(r.Context(), uid, sid); if err != nil { if err.Error() == "recent reauthentication required" { writeJSON(w, http.StatusUnauthorized, map[string]string{"error":"recent reauthentication required"}); return }; h.internalError(w, "delete account", err); return }; if path := h.users.ProfilePhotoPath(old); path != "" { _ = os.Remove(path) }; w.WriteHeader(http.StatusNoContent) }
 
 
 type profileRequest struct {

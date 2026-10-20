@@ -84,6 +84,8 @@ const errorMessages: Record<string, string> = {
   "profile photo is required": "Selecione uma foto.",
   "profile photo must be at most 5 MB": "A foto deve ter no máximo 5 MB.",
   "profile photo must be JPEG, PNG or WebP": "Use uma imagem JPEG, PNG ou WebP.",
+  "recent reauthentication required": "Confirme sua senha novamente antes de excluir a conta.",
+  "type EXCLUIR MINHA CONTA to confirm": "Digite EXCLUIR MINHA CONTA para confirmar.",
 };
 
 export function userFacingError(err: unknown): string {
@@ -115,6 +117,8 @@ export const api = {
   },
   async refresh(refreshToken: string) { return request<{ message: string }>("/api/auth/refresh", { method: "POST", body: JSON.stringify({ refresh_token: refreshToken }) }); },
   async revokeOtherSessions(token: string) { return request<{ message: string }>("/api/sessions/revoke-others", { method: "POST", headers: { Authorization: `Bearer ${token}` } }); },
+  async reauthenticate(token: string, password: string) { return request<{ message: string }>("/api/account/reauthenticate", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ password }) }); },
+  async deleteAccount(token: string, confirmation: string) { return request<void>("/api/account", { method: "DELETE", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ confirmation }) }); },
 
   async updateProfile(token: string, payload: { name: string; bio: string; phone: string }) {
     return request<AuthUser>("/api/profile", { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
