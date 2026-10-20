@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../components/layout/AuthLayout";
 import { GoogleSignIn } from "../components/auth/GoogleSignIn";
+import { AppleSignIn } from "../components/auth/AppleSignIn";
 import { useAuth } from "../hooks/useAuth";
 import { userFacingError } from "../services/api";
 import { safeReturnTo } from "../utils/navigation";
@@ -85,6 +86,7 @@ export function Login() {
         <Link to="/resend-verification">Reenviar confirmação</Link>
       </div>
       <GoogleSignIn returnTo={returnTo} />
+      <AppleSignIn />
       <p className="auth-switch">
         ainda não possui conta?
         <br />

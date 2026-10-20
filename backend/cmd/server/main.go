@@ -49,6 +49,7 @@ func main() {
 	}
 	authHandler := auth.NewHandler(userRepo, authStore, auth.MailerFromEnv(), publicURL)
 	googleOAuth := auth.NewGoogleOAuth(authStore, publicURL)
+	appleOAuth := auth.NewAppleOAuth(authStore)
 	callRepo := call.NewRepository(pool)
 	hub := ws.NewHub()
 
@@ -75,7 +76,10 @@ func main() {
 	mux.HandleFunc("POST /api/auth/forgot-password", authHandler.ForgotPassword)
 	mux.HandleFunc("POST /api/auth/reset-password", authHandler.ResetPassword)
 	mux.HandleFunc("POST /api/auth/change-password", requireAuth(authHandler.ChangePassword))
-	mux.HandleFunc("GET /api/auth/providers", googleOAuth.Providers)
+	mux.HandleFunc("GET /api/auth/providers", func(w http.ResponseWriter, r *http.Request) {
+		auth.WriteProviders(w, googleOAuth.Enabled(), appleOAuth.Enabled(), os.Getenv("APPLE_CLIENT_ID"))
+	})
+	mux.HandleFunc("POST /api/auth/apple/login", appleOAuth.Login)
 	mux.HandleFunc("GET /api/auth/google/start", googleOAuth.Start)
 	mux.HandleFunc("POST /api/auth/google/link/start", requireAuth(googleOAuth.StartLink))
 	mux.HandleFunc("GET /api/auth/google/callback", googleOAuth.Callback)

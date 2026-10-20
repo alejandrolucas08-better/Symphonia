@@ -18,3 +18,9 @@ export type RegisterPayload = {
   email: string;
   password: string;
 };
+
+export type AuthProviders = {
+  google: boolean;
+  apple: boolean;
+  apple_client_id?: string;
+};

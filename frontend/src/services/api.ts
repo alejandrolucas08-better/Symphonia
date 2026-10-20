@@ -1,4 +1,4 @@
-import type { AuthUser, LoginPayload, RegisterPayload } from "../types/auth";
+import type { AuthProviders, AuthUser, LoginPayload, RegisterPayload } from "../types/auth";
 import type { Call, CallLanguagePayload, CreateCallPayload } from "../types/call";
 
 const ORIGIN = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -77,6 +77,9 @@ const errorMessages: Record<string, string> = {
   "password must be 8 to 72 bytes": "A senha deve ter entre 8 e 72 caracteres.",
   "current password is incorrect": "A senha atual está incorreta.",
   "account has no password": "Esta conta usa o Google. Defina uma senha pela recuperação de senha.",
+  "Apple sign-in is unavailable": "O login com Apple está indisponível.",
+  "invalid Apple identity token": "Não foi possível validar sua identidade Apple.",
+  "Apple identity token and nonce are required": "A autenticação Apple está incompleta.",
 };
 
 export function userFacingError(err: unknown): string {
@@ -108,7 +111,14 @@ export const api = {
   },
 
   async providers() {
-    return request<{ google: boolean }>("/api/auth/providers");
+    return request<AuthProviders>("/api/auth/providers");
+  },
+
+  async loginApple(identityToken: string, nonce: string, name?: string) {
+    return request<AuthUser>("/api/auth/apple/login", {
+      method: "POST",
+      body: JSON.stringify({ identity_token: identityToken, nonce, name }),
+    });
   },
 
   async resendVerification(email: string) {

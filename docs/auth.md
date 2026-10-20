@@ -12,6 +12,7 @@ Este guia descreve **o que a branch atual implementa**. Comece pelo [inicio rapi
 | Esqueci a senha | Em `/forgot-password`, solicite um link para `/reset-password`. A resposta tambem nao revela se o e-mail existe. |
 | Alterar senha conectado | Abra **Conta** (`/account/password`) e informe a senha atual e a nova. |
 | Entrar com Google | O botao aparece apenas quando o OAuth esta configurado no backend. Uma conta nova criada pelo Google ja tem e-mail verificado e pode nao ter senha local. |
+| Entrar com Apple | O backend valida o identity token contra o JWKS da Apple; nome e e-mail sao persistidos no primeiro login, inclusive enderecos de private relay. |
 | Vincular Google a uma conta existente | Entre com a senha, abra **Conta** e escolha **Vincular Google**. O e-mail verificado no Google precisa ser o mesmo da conta local. |
 
 Uma conta Google sem senha local pode usar **Defina uma senha por e-mail** na pagina Conta. A mudanca ou redefinicao de senha invalida os JWTs anteriores; uma conexao WebSocket ja aberta so e revalidada ao reconectar.
@@ -32,6 +33,12 @@ Se o envio falhar durante o cadastro, a conta fica pendente. Corrija a configura
 4. Teste primeiro uma conta Google nova. Para uma conta local com o mesmo e-mail, use a vinculacao explicita na pagina Conta; o sistema nao une contas apenas pela coincidencia do e-mail.
 
 O backend usa authorization code com PKCE, valida o ID token e devolve ao frontend um ticket de uso unico. O segredo OAuth nao vai para o bundle Vite. Essas credenciais **nao sao** `GEMINI_API_KEY` nem as credenciais Vertex da traducao. A disponibilidade do provedor Google precisa ser testada manualmente com um cliente OAuth real; os testes automatizados simulam o provedor.
+
+## Sign in with Apple
+
+Configure `APPLE_CLIENT_ID` no backend com o Services ID usado pelo cliente web. O frontend recebe apenas esse identificador publico por `GET /api/auth/providers`; a chave privada Apple nao vai para o navegador. O cliente gera um nonce por tentativa, envia o identity token ao backend e o backend valida assinatura RS256, `iss`, `aud`, `exp` e `nonce` usando `https://appleid.apple.com/auth/keys`.
+
+Para o fluxo web, cadastre o dominio e o redirect URL no Services ID do Apple Developer. O nome e o e-mail podem ser enviados somente na primeira autorizacao; o subject Apple e o e-mail private relay sao persistidos imediatamente. Se o e-mail verificado coincidir com uma conta existente, a identidade Apple e vinculada a ela em vez de criar outra conta.
 
 ## Prazos e limites de seguranca
 

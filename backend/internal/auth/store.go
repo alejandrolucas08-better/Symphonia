@@ -246,6 +246,59 @@ func (s *Store) GoogleUser(ctx context.Context, subject, email, name string) (*u
 	return u, nil
 }
 
+func (s *Store) AppleUser(ctx context.Context, subject, email, name string) (*user.User, error) {
+	if subject == "" || len(subject) > 255 {
+		return nil, errors.New("invalid Apple identity")
+	}
+	name = strings.TrimSpace(name)
+	if len([]rune(name)) > 60 {
+		name = string([]rune(name)[:60])
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	u := &user.User{}
+	err = tx.QueryRow(ctx, `SELECT u.id,u.name,u.email,COALESCE(u.password_hash,''),u.created_at,u.updated_at,u.email_verified_at,u.auth_version
+		FROM oauth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='apple' AND i.subject=$1`, subject).
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion)
+	if err == nil {
+		u.HasPassword = u.PasswordHash != ""
+		u.GoogleLinked = false
+		return u, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("find Apple identity: %w", err)
+	}
+	if !user.ValidateEmail(email) {
+		return nil, user.ErrInvalidEmail
+	}
+	if err = tx.QueryRow(ctx, `SELECT id,name,email,COALESCE(password_hash,''),created_at,updated_at,email_verified_at,auth_version
+		FROM users WHERE LOWER(email)=LOWER($1) FOR UPDATE`, email).
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion); err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		if name == "" {
+			name = strings.Split(email, "@")[0]
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO users (name,email,password_hash,email_verified_at) VALUES ($1,LOWER($2),NULL,NOW()) RETURNING id,name,email,created_at,updated_at,email_verified_at,auth_version`, name, email).
+			Scan(&u.ID, &u.Name, &u.Email, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO oauth_identities (provider,subject,user_id) VALUES ('apple',$1,$2)`, subject, u.ID); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	u.HasPassword = u.PasswordHash != ""
+	return u, nil
+}
+
 func (s *Store) LinkGoogle(ctx context.Context, userID int64, subject, email string) error {
 	if subject == "" || !user.ValidateEmail(email) {
 		return ErrInvalidToken
