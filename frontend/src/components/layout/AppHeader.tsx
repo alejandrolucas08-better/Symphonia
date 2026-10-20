@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { LogOut, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { useProfilePhoto } from "../../hooks/useProfilePhoto";
 import { useDemo } from "../../contexts/DemoContext";
 import { Brand } from "./Header";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -19,12 +20,13 @@ export function AppHeader({
   participantCount?: number;
   realtimeStatus?: CallSocketStatus;
 }) {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const { reset } = useDemo();
   const navigate = useNavigate();
   const location = useLocation();
   const [pendingLogout, setPendingLogout] = useState(false);
   const name = user?.name ?? "Usuário";
+  const photo = useProfilePhoto(call ? null : token, user?.profile_photo_key);
 
   useEffect(() => {
     if (pendingLogout && location.pathname === "/") {
@@ -61,7 +63,7 @@ export function AppHeader({
           ) : (
             <>
               <span className="account-name">{name}</span>
-              <Avatar initials={initialsFor(name)} small />
+              <Avatar initials={initialsFor(name)} src={photo ?? undefined} small />
               <Link className="icon-button" to="/account/password" aria-label="Conta" title="Conta"><UserRound size={18} /></Link>
               <button
                 className="icon-button"

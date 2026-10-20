@@ -21,7 +21,7 @@ const titles: Record<string, string> = {
   "/forgot-password": "Recuperar senha",
   "/reset-password": "Redefinir senha",
   "/auth/google/complete": "Entrar com Google",
-  "/account/password": "Alterar senha",
+  "/account/password": "Sua conta",
   "/home": "Suas conversas",
 };
 

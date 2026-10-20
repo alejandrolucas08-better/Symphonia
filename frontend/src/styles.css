@@ -747,6 +747,12 @@ main:focus {
   height: 34px;
   font-size: 16px;
 }
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
 .app-header {
   border-bottom: 1px solid var(--line);
 }
@@ -852,7 +858,8 @@ main:focus {
   transition: color 200ms;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   border: 0;
   border-bottom: 1px solid #bdcbd3;
   padding: 10px 0 13px;
@@ -862,6 +869,10 @@ main:focus {
   font-size: 18px;
   transition: border-color 200ms;
 }
+.field textarea {
+  resize: vertical;
+  min-height: 96px;
+}
 .field input::placeholder {
   color: var(--text-secondary);
   opacity: 1;
@@ -870,11 +881,13 @@ main:focus {
   color: var(--primary);
 }
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   border-color: var(--primary);
 }
 .field input:focus-visible,
-.field select:focus-visible {
+.field select:focus-visible,
+.field textarea:focus-visible {
   outline-offset: 4px;
   outline-width: 1px;
 }
@@ -939,11 +952,102 @@ main:focus {
 .oauth-button:focus-visible { border-color: var(--primary); color: var(--primary); }
 .auth-result h2 { font-size: 24px; margin-bottom: 12px; }
 .auth-result p { line-height: 1.6; overflow-wrap: anywhere; }
-.account-page { max-width: 700px; padding-top: 72px; padding-bottom: 96px; }
-.account-page h1 { font-size: 38px; margin: 12px 0; }
-.account-page form { max-width: 440px; margin-top: 36px; }
-.account-link-google { max-width: 440px; margin-top: 28px; }
-.account-provider-status { margin-top: 28px; color: var(--primary); }
+.account-page {
+  max-width: 760px;
+  padding-top: 64px;
+  padding-bottom: 96px;
+}
+.account-intro h1 { font-size: 42px; margin: 12px 0; }
+.account-intro > .muted { max-width: 550px; }
+.account-section {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+.account-section-heading { margin-bottom: 28px; }
+.account-section-heading h2 { font-size: 26px; margin-bottom: 8px; }
+.account-form { max-width: 480px; }
+.account-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 36px;
+}
+.account-photo-row .avatar,
+.account-photo {
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.account-photo-row .avatar { font-size: 28px; }
+.account-photo { border: 1px solid var(--line); }
+.account-photo-actions { min-width: 0; }
+.account-photo-label { font-weight: 600; }
+.account-photo-actions .muted { font-size: 14px; }
+.account-inline-actions { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; }
+.account-text-button {
+  padding: 6px 0;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.account-text-button-muted { color: var(--text-secondary); }
+.account-email { overflow-wrap: anywhere; font-weight: 600; }
+.account-link-google { max-width: 480px; margin-top: 24px; }
+.account-provider-status { margin-top: 24px; color: var(--primary); }
+.account-password { margin-top: 36px; }
+.account-password h3 { margin-bottom: 20px; font-size: 21px; }
+.account-feedback { margin-top: 16px; color: var(--success); }
+.account-danger { border-top-color: #ddb8b8; }
+.account-delete-button { margin-top: 8px; color: #a83e3e; border-color: #c85454; }
+.account-delete-button:hover:not(:disabled) { background: #fbeeee; }
+.photo-crop-dialog {
+  width: 440px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+.photo-crop-dialog::backdrop { background: rgb(32 39 43 / 55%); }
+.photo-crop-dialog h2 { margin: 12px 0; font-size: 26px; }
+.photo-crop-dialog > .muted { font-size: 14px; }
+.photo-crop-frame {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  max-width: 100%;
+  margin: 24px auto;
+  overflow: hidden;
+  background: #eaf0f3;
+  cursor: grab;
+  touch-action: none;
+}
+.photo-crop-frame:active { cursor: grabbing; }
+.photo-crop-frame img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+.photo-crop-guide {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(255 255 255 / 85%);
+  pointer-events: none;
+}
+.photo-crop-control { display: grid; gap: 8px; }
+.photo-crop-control input { width: 100%; }
+.photo-crop-actions { justify-content: flex-end; }
+.photo-crop-actions .button,
+.photo-crop-actions .action-link { min-width: 130px; justify-content: center; }
 .error-message {
   color: #a83e3e;
   font-size: 16px;
@@ -2582,6 +2686,12 @@ main:focus {
   }
 }
 @media (max-width: 374px) {
+  .photo-crop-dialog { max-width: calc(100% - 16px); padding: 10px; }
+  .photo-crop-actions .button,
+  .photo-crop-actions .action-link { min-width: 0; flex: 1; }
+  .account-photo-row { align-items: flex-start; gap: 14px; }
+  .account-photo-row .avatar,
+  .account-photo { width: 72px; height: 72px; }
   .hero h1 {
     font-size: 42px;
   }

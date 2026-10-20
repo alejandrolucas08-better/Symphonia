@@ -9,6 +9,7 @@ export type MockUser = {
   email_verified: boolean;
   has_password: boolean;
   google_linked: boolean;
+  profile_photo_key?: string;
 };
 
 export const defaultUser: MockUser = {

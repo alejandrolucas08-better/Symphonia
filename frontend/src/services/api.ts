@@ -129,6 +129,12 @@ export const api = {
     return request<AuthUser>("/api/profile/photo", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
   },
 
+  async profilePhoto(token: string): Promise<Blob> {
+    const response = await fetch(`${BASE}/api/profile/photo`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new ApiError(response.status, "Não foi possível carregar a foto.");
+    return response.blob();
+  },
+
   async removeProfilePhoto(token: string) {
     return request<AuthUser>("/api/profile/photo", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
   },

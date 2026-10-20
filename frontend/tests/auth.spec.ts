@@ -190,3 +190,125 @@ test("conta existente pode vincular Google com retorno à conta", async ({ page 
   await expect(page).toHaveURL(/\/account\/password$/);
   await expect(page.getByText("Google vinculado")).toBeVisible();
 });
+
+test("conta organiza os dados e não mostra a ação de sair de outros dispositivos", async ({ page }) => {
+  await mockAuthenticated(page);
+  await page.goto("/account/password");
+  await expect(page.getByRole("heading", { name: "Dados pessoais" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acesso à conta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Excluir conta" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sair de outros dispositivos" })).toHaveCount(0);
+});
+
+test("foto só é enviada após enquadrar; cancelar não envia nada", async ({ page }) => {
+  await mockAuthenticated(page);
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 300;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#da3131";
+    ctx.fillRect(0, 0, 300, 300);
+    ctx.fillStyle = "#315c72";
+    ctx.fillRect(300, 0, 300, 300);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const upload: { count: number; bytes: Buffer } = { count: 0, bytes: Buffer.alloc(0) };
+  await page.route("**/api/profile/photo", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from(image, "base64") });
+    upload.count += 1;
+    upload.bytes = route.request().postDataBuffer() ?? Buffer.alloc(0);
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...defaultUser, profile_photo_key: "saved.jpg" }) });
+  });
+  await page.goto("/account/password");
+  const input = page.getByLabel("Selecionar foto de perfil");
+  const file = { name: "original.png", mimeType: "image/png", buffer: Buffer.from(image, "base64") };
+  await input.setInputFiles(file);
+  const dialog = page.getByRole("dialog", { name: "Ajustar enquadramento" });
+  await expect(dialog).toBeVisible();
+  expect(upload.count).toBe(0);
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(upload.count).toBe(0);
+
+  await input.setInputFiles(file);
+  await dialog.getByLabel("Zoom").fill("1.5");
+  const frame = dialog.getByRole("group", { name: /Enquadramento da foto/ });
+  await frame.focus();
+  await frame.press("ArrowLeft");
+  await expect(dialog.locator(".photo-crop-frame img")).toHaveCSS("opacity", "1");
+  await dialog.getByRole("button", { name: "Salvar foto" }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(upload.count).toBe(1);
+  expect(upload.bytes.toString("latin1")).toContain("foto-perfil.jpg");
+  expect(upload.bytes.toString("latin1")).toContain("image/jpeg");
+  const start = upload.bytes.indexOf(Buffer.from([0xff, 0xd8]));
+  const end = upload.bytes.indexOf(Buffer.from([0xff, 0xd9]), start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  const cropped = upload.bytes.subarray(start, end + 2).toString("base64");
+  expect(await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${data}`;
+    await img.decode();
+    return { width: img.naturalWidth, height: img.naturalHeight };
+  }, cropped)).toEqual({ width: 512, height: 512 });
+  await expect(page.getByAltText("Sua foto de perfil")).toBeVisible();
+  await expect(page.locator(".header-account .avatar img")).toBeVisible();
+  await expect(page.locator(".header-account .avatar")).toHaveText("");
+});
+
+test("header exibe a foto existente e volta às iniciais ao removê-la", async ({ page }) => {
+  await mockAuthenticated(page, { ...defaultUser, profile_photo_key: "antiga.jpg" });
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 20;
+    canvas.height = 20;
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.route("**/api/profile/photo", (route) => {
+    if (route.request().method() === "GET") {
+      expect(route.request().headers().authorization).toBe(`Bearer ${token}`);
+      return route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from(image, "base64") });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(defaultUser) });
+  });
+  await page.goto("/home");
+  await expect(page.locator(".header-account .avatar img")).toBeVisible();
+  await page.goto("/account/password");
+  await expect(page.locator(".header-account .avatar img")).toBeVisible();
+  await page.getByRole("button", { name: "Remover foto" }).click();
+  await expect(page.locator(".header-account .avatar img")).toHaveCount(0);
+  await expect(page.locator(".header-account .avatar")).toHaveText("AS");
+});
+
+test("foto maior que 5 MB é rejeitada antes do recorte", async ({ page }) => {
+  await mockAuthenticated(page);
+  await page.goto("/account/password");
+  await page.getByLabel("Selecionar foto de perfil").setInputFiles({
+    name: "grande.png", mimeType: "image/png", buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+  });
+  await expect(page.getByRole("alert")).toHaveText("A foto deve ter no máximo 5 MB.");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("modal de enquadramento cabe na tela estreita", async ({ page }) => {
+  await mockAuthenticated(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/account/password");
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 240;
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("Selecionar foto de perfil").setInputFiles({
+    name: "foto.png", mimeType: "image/png", buffer: Buffer.from(image, "base64"),
+  });
+  const frame = page.locator(".photo-crop-frame");
+  await expect(frame).toBeVisible();
+  expect(await frame.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= window.innerWidth && bounds.width === 280;
+  })).toBe(true);
+});

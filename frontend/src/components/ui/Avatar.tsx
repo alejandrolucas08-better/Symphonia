@@ -1,8 +1,10 @@
 export function Avatar({
   initials,
+  src,
   small = false,
 }: {
   initials: string;
+  src?: string;
   small?: boolean;
 }) {
   return (
@@ -10,7 +12,7 @@ export function Avatar({
       aria-hidden="true"
       className={`avatar ${small ? "avatar-small" : ""}`}
     >
-      {initials}
+      {src ? <img src={src} alt="" /> : initials}
     </span>
   );
 }
