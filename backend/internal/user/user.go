@@ -36,6 +36,8 @@ type User struct {
 	GoogleLinked    bool       `json:"google_linked"`
 	Bio             string     `json:"bio"`
 	Phone           string     `json:"phone"`
+	ProfilePhotoKey string     `json:"profile_photo_key,omitempty"`
+	ProfilePhotoURL string     `json:"profile_photo_url,omitempty"`
 }
 
 func ValidateEmail(email string) bool {
@@ -91,11 +93,11 @@ func (r *Repository) Create(ctx context.Context, name, email, password string) (
 func (r *Repository) FindByEmail(ctx context.Context, email string) (*User, error) {
 	user := &User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version, bio, phone,
+		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version, bio, phone, COALESCE(profile_photo_key,''), COALESCE(profile_photo_url,''),
 			 EXISTS(SELECT 1 FROM oauth_identities WHERE provider='google' AND user_id=users.id)
 		 FROM users WHERE LOWER(email) = LOWER($1)`,
 		email,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.Bio, &user.Phone, &user.GoogleLinked)
+	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.Bio, &user.Phone, &user.ProfilePhotoKey, &user.ProfilePhotoURL, &user.GoogleLinked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound
 	}
@@ -109,10 +111,10 @@ func (r *Repository) FindByEmail(ctx context.Context, email string) (*User, erro
 func (r *Repository) FindByID(ctx context.Context, id int64) (*User, error) {
 	user := &User{}
 	err := r.db.QueryRow(ctx,
-		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version, bio, phone,
+		`SELECT id, name, email, COALESCE(password_hash, ''), created_at, updated_at, email_verified_at, auth_version, bio, phone, COALESCE(profile_photo_key,''), COALESCE(profile_photo_url,''),
 			 EXISTS(SELECT 1 FROM oauth_identities WHERE provider='google' AND user_id=users.id)
 		 FROM users WHERE id = $1`, id,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.Bio, &user.Phone, &user.GoogleLinked)
+	).Scan(&user.ID, &user.Name, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.EmailVerifiedAt, &user.AuthVersion, &user.Bio, &user.Phone, &user.ProfilePhotoKey, &user.ProfilePhotoURL, &user.GoogleLinked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound
 	}
@@ -130,8 +132,8 @@ func (r *Repository) UpdateProfile(ctx context.Context, id int64, name, bio, pho
 	}
 	u := &User{}
 	err := r.db.QueryRow(ctx, `UPDATE users SET name=$1,bio=$2,phone=$3,updated_at=NOW() WHERE id=$4
-		RETURNING id,name,email,COALESCE(password_hash,''),created_at,updated_at,email_verified_at,auth_version,bio,phone`, name, bio, phone, id).
-		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion, &u.Bio, &u.Phone)
+		RETURNING id,name,email,COALESCE(password_hash,''),created_at,updated_at,email_verified_at,auth_version,bio,phone,COALESCE(profile_photo_key,''),COALESCE(profile_photo_url,'')`, name, bio, phone, id).
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.EmailVerifiedAt, &u.AuthVersion, &u.Bio, &u.Phone, &u.ProfilePhotoKey, &u.ProfilePhotoURL)
 	if errors.Is(err, pgx.ErrNoRows) { return nil, ErrUserNotFound }
 	if err != nil { return nil, fmt.Errorf("update profile: %w", err) }
 	u.HasPassword = u.PasswordHash != ""
