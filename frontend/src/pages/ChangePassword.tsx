@@ -15,6 +15,8 @@ export function ChangePassword() {
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [linkPending, setLinkPending] = useState(false);
   const [linkError, setLinkError] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const [photoPending, setPhotoPending] = useState(false);
   const location = useLocation();
   const googleError = new URLSearchParams(location.search).get("google_error");
 
@@ -27,6 +29,7 @@ export function ChangePassword() {
       <p className="eyebrow">SUA CONTA</p>
       <h1>Alterar senha</h1>
       <p className="muted">{user?.email}</p>
+      <section aria-labelledby="photo-title"><h2 id="photo-title">Foto de perfil</h2><p className="muted">JPEG, PNG ou WebP, até 5 MB.</p><input aria-label="Foto de perfil" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoPending} onChange={async (event) => { const photo = event.target.files?.[0]; if (!photo || !token) return; setPhotoPending(true); setPhotoError(""); try { updateUser((await api.uploadProfilePhoto(token, photo)).data); } catch (err) { setPhotoError(userFacingError(err)); } finally { setPhotoPending(false); event.target.value = ""; } }} />{user?.profile_photo_key && <button type="button" className="action-link" disabled={photoPending} onClick={async () => { if (!token) return; setPhotoPending(true); try { updateUser((await api.removeProfilePhoto(token)).data); } catch (err) { setPhotoError(userFacingError(err)); } finally { setPhotoPending(false); } }}>Remover foto</button>}{photoError && <p className="error-message" role="alert">{photoError}</p>}</section>
       <form onSubmit={async (event) => {
         event.preventDefault();
         if (!token || !user) return;

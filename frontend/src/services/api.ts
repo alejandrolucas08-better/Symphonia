@@ -17,16 +17,16 @@ export class ApiError extends Error {
 async function request<T>(
   path: string,
   options: RequestInit = {},
-): Promise<{ data: T; token?: string }> {
+): Promise<{ data: T; token?: string; refreshToken?: string }> {
+  const headers = new Headers(options.headers);
+  if (!(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const res = await fetch(`${BASE}${path}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
+    headers,
   });
 
   const token = res.headers.get("Authorization")?.replace("Bearer ", "");
+  const refreshToken = res.headers.get("X-Refresh-Token") ?? undefined;
 
   const body = await res.json().catch(() => ({}));
 
@@ -38,7 +38,7 @@ async function request<T>(
     throw new ApiError(res.status, message);
   }
 
-  return { data: body as T, token: token ?? undefined };
+  return { data: body as T, token: token ?? undefined, refreshToken };
 }
 
 const errorMessages: Record<string, string> = {
@@ -81,6 +81,9 @@ const errorMessages: Record<string, string> = {
   "invalid Apple identity token": "Não foi possível validar sua identidade Apple.",
   "Apple identity token and nonce are required": "A autenticação Apple está incompleta.",
   "invalid profile": "Confira os dados do perfil.",
+  "profile photo is required": "Selecione uma foto.",
+  "profile photo must be at most 5 MB": "A foto deve ter no máximo 5 MB.",
+  "profile photo must be JPEG, PNG or WebP": "Use uma imagem JPEG, PNG ou WebP.",
 };
 
 export function userFacingError(err: unknown): string {
@@ -110,9 +113,20 @@ export const api = {
       headers: { Authorization: `Bearer ${token}` },
     });
   },
+  async refresh(refreshToken: string) { return request<{ message: string }>("/api/auth/refresh", { method: "POST", body: JSON.stringify({ refresh_token: refreshToken }) }); },
+  async revokeOtherSessions(token: string) { return request<{ message: string }>("/api/sessions/revoke-others", { method: "POST", headers: { Authorization: `Bearer ${token}` } }); },
 
   async updateProfile(token: string, payload: { name: string; bio: string; phone: string }) {
     return request<AuthUser>("/api/profile", { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+  },
+
+  async uploadProfilePhoto(token: string, photo: File) {
+    const form = new FormData(); form.append("photo", photo);
+    return request<AuthUser>("/api/profile/photo", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  },
+
+  async removeProfilePhoto(token: string) {
+    return request<AuthUser>("/api/profile/photo", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
   },
 
   async providers() {

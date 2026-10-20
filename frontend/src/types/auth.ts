@@ -8,6 +8,8 @@ export type AuthUser = {
   google_linked: boolean;
   bio?: string;
   phone?: string;
+  profile_photo_key?: string;
+  profile_photo_url?: string;
 };
 
 export type LoginPayload = {

@@ -28,6 +28,7 @@ type payload struct {
 	UserID  int64 `json:"uid"`
 	Exp     int64 `json:"exp"`
 	Version int   `json:"ver"`
+	SessionID int64 `json:"sid,omitempty"`
 }
 
 func signingKey() []byte {
@@ -57,10 +58,15 @@ func GenerateToken(userID int64) (string, error) {
 }
 
 func GenerateTokenVersion(userID int64, version int) (string, error) {
+	return generateToken(userID, version, 0)
+}
+
+func generateToken(userID int64, version int, sessionID int64) (string, error) {
 	p := payload{
 		UserID:  userID,
 		Exp:     time.Now().Add(tokenLifetime).Unix(),
 		Version: version,
+		SessionID: sessionID,
 	}
 
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
@@ -95,6 +101,7 @@ func ValidateSession(ctx context.Context, store *Store, tokenStr string) (int64,
 	if err != nil || version != p.Version {
 		return 0, ErrInvalidToken
 	}
+	if p.SessionID > 0 && !store.SessionActive(ctx, p.SessionID, p.UserID) { return 0, ErrInvalidToken }
 	return p.UserID, nil
 }
 

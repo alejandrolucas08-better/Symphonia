@@ -261,7 +261,7 @@ func (h *Handler) FinishGoogle(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, "find Google user", err)
 		return
 	}
-	h.respondWithSession(w, u, http.StatusOK)
+	h.respondWithSession(w, r, u, http.StatusOK)
 }
 
 type googleIdentity struct {

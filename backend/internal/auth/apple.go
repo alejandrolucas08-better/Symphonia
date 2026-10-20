@@ -29,6 +29,7 @@ type AppleOAuth struct {
 	clientID string
 }
 
+
 func NewAppleOAuth(store *Store) *AppleOAuth {
 	return &AppleOAuth{
 		store: store,
@@ -89,13 +90,14 @@ func (a *AppleOAuth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Apple identities are verified by Apple, including private relay addresses.
 	u.EmailVerifiedAt = &u.CreatedAt
-	token, err := GenerateTokenVersion(u.ID, u.AuthVersion)
+	session, err := a.store.CreateSession(r.Context(), u.ID, u.AuthVersion, r.UserAgent())
 	if err != nil {
 		log.Printf("generate Apple session: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate token"})
 		return
 	}
-	w.Header().Set("Authorization", "Bearer "+token)
+	w.Header().Set("Authorization", "Bearer "+session.AccessToken)
+	w.Header().Set("X-Refresh-Token", session.RefreshToken)
 	writeJSON(w, http.StatusOK, sanitizeUser(u))
 }
 

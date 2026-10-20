@@ -26,7 +26,34 @@ var (
 
 type Store struct{ db *pgxpool.Pool }
 
+type Session struct { AccessToken string; RefreshToken string }
+
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
+
+func (s *Store) CreateSession(ctx context.Context, userID int64, version int, device string) (Session, error) {
+	refresh, err := randomToken(); if err != nil { return Session{}, err }
+	access, err := generateToken(userID, version, 0); if err != nil { return Session{}, err }
+	ah := sha256.Sum256([]byte(access)); rh := sha256.Sum256([]byte(refresh))
+	var id int64
+	if err = s.db.QueryRow(ctx, `INSERT INTO auth_sessions (user_id,access_token_hash,refresh_token_hash,device_name) VALUES ($1,$2,$3,$4) RETURNING id`, userID, ah[:], rh[:], strings.TrimSpace(device)).Scan(&id); err != nil { return Session{}, err }
+	access, err = generateToken(userID, version, id); if err != nil { return Session{}, err }
+	ah = sha256.Sum256([]byte(access)); if _, err = s.db.Exec(ctx, `UPDATE auth_sessions SET access_token_hash=$1 WHERE id=$2`, ah[:], id); err != nil { return Session{}, err }
+	return Session{AccessToken: access, RefreshToken: refresh}, nil
+}
+
+func (s *Store) SessionActive(ctx context.Context, id, userID int64) bool { var active bool; err := s.db.QueryRow(ctx, `SELECT revoked_at IS NULL FROM auth_sessions WHERE id=$1 AND user_id=$2`, id, userID).Scan(&active); return err == nil && active }
+
+func (s *Store) RevokeOtherSessions(ctx context.Context, userID, currentID int64) error { _, err := s.db.Exec(ctx, `UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=$1 AND id<>$2`, userID, currentID); return err }
+
+func (s *Store) RefreshSession(ctx context.Context, refresh, device string) (Session, error) {
+	h := sha256.Sum256([]byte(refresh)); var id, userID int64; var version int
+	err := s.db.QueryRow(ctx, `SELECT s.id,s.user_id,u.auth_version FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.refresh_token_hash=$1 AND s.revoked_at IS NULL`, h[:]).Scan(&id, &userID, &version)
+	if err != nil { return Session{}, ErrInvalidActionToken }
+	next, err := randomToken(); if err != nil { return Session{}, err }; nh := sha256.Sum256([]byte(next)); access, err := generateToken(userID, version, id); if err != nil { return Session{}, err }; ah := sha256.Sum256([]byte(access))
+	if _, err = s.db.Exec(ctx, `UPDATE auth_sessions SET refresh_token_hash=$1,access_token_hash=$2,last_seen_at=NOW(),device_name=COALESCE(NULLIF($3,''),device_name) WHERE id=$4`, nh[:], ah[:], strings.TrimSpace(device), id); err != nil { return Session{}, err }
+	return Session{AccessToken: access, RefreshToken: next}, nil
+}
+
 
 func randomToken() (string, error) {
 	b := make([]byte, 32)

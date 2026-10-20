@@ -14,6 +14,7 @@ import (
 type contextKey string
 
 const contextKeyUserID contextKey = "user_id"
+const contextKeySessionID contextKey = "session_id"
 
 const maxJSONBodyBytes = 1 << 20
 
@@ -21,6 +22,7 @@ func UserIDFromContext(ctx context.Context) (int64, bool) {
 	userID, ok := ctx.Value(contextKeyUserID).(int64)
 	return userID, ok && userID > 0
 }
+func SessionIDFromContext(ctx context.Context) (int64, bool) { id, ok := ctx.Value(contextKeySessionID).(int64); return id, ok && id > 0 }
 
 func Middleware(next http.HandlerFunc) http.HandlerFunc {
 	return middleware(next, func(_ context.Context, token string) (int64, error) { return ValidateToken(token) })
@@ -55,6 +57,7 @@ func middleware(next http.HandlerFunc, validate func(context.Context, string) (i
 		}
 
 		ctx := context.WithValue(r.Context(), contextKeyUserID, userID)
+		if p, err := validatePayload(token); err == nil && p.SessionID > 0 { ctx = context.WithValue(ctx, contextKeySessionID, p.SessionID) }
 		next(w, r.WithContext(ctx))
 	}
 }
@@ -68,7 +71,7 @@ func CORS(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
-			w.Header().Set("Access-Control-Expose-Headers", "Authorization")
+			w.Header().Set("Access-Control-Expose-Headers", "Authorization, X-Refresh-Token")
 			w.Header().Add("Vary", "Origin")
 		}
 

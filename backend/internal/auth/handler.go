@@ -3,9 +3,14 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"crypto/rand"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,6 +38,7 @@ type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
+type refreshRequest struct { RefreshToken string `json:"refresh_token"` }
 
 type userResponse struct {
 	ID            int64  `json:"id"`
@@ -44,6 +50,8 @@ type userResponse struct {
 	GoogleLinked  bool   `json:"google_linked"`
 	Bio           string `json:"bio"`
 	Phone         string `json:"phone"`
+	ProfilePhotoKey string `json:"profile_photo_key,omitempty"`
+	ProfilePhotoURL string `json:"profile_photo_url,omitempty"`
 }
 
 func sanitizeUser(u *user.User) userResponse {
@@ -57,6 +65,8 @@ func sanitizeUser(u *user.User) userResponse {
 		GoogleLinked:  u.GoogleLinked,
 		Bio:           u.Bio,
 		Phone:         u.Phone,
+		ProfilePhotoKey: u.ProfilePhotoKey,
+		ProfilePhotoURL: u.ProfilePhotoURL,
 	}
 }
 
@@ -141,14 +151,15 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := GenerateTokenVersion(u.ID, u.AuthVersion)
+	session, err := h.store.CreateSession(r.Context(), u.ID, u.AuthVersion, r.UserAgent())
 	if err != nil {
 		log.Printf("generate token: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate token"})
 		return
 	}
 
-	w.Header().Set("Authorization", "Bearer "+token)
+	w.Header().Set("Authorization", "Bearer "+session.AccessToken)
+	w.Header().Set("X-Refresh-Token", session.RefreshToken)
 	writeJSON(w, http.StatusOK, sanitizeUser(u))
 }
 
@@ -214,7 +225,7 @@ func (h *Handler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, "find verified user", err)
 		return
 	}
-	h.respondWithSession(w, u, http.StatusOK)
+	h.respondWithSession(w, r, u, http.StatusOK)
 }
 
 func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
@@ -281,13 +292,14 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "password changed"})
 }
 
-func (h *Handler) respondWithSession(w http.ResponseWriter, u *user.User, status int) {
-	token, err := GenerateTokenVersion(u.ID, u.AuthVersion)
+func (h *Handler) respondWithSession(w http.ResponseWriter, r *http.Request, u *user.User, status int) {
+	session, err := h.store.CreateSession(r.Context(), u.ID, u.AuthVersion, r.UserAgent())
 	if err != nil {
 		h.internalError(w, "issue session", err)
 		return
 	}
-	w.Header().Set("Authorization", "Bearer "+token)
+	w.Header().Set("Authorization", "Bearer "+session.AccessToken)
+	w.Header().Set("X-Refresh-Token", session.RefreshToken)
 	writeJSON(w, status, sanitizeUser(u))
 }
 
@@ -352,6 +364,11 @@ func (h *Handler) Session(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sanitizeUser(u))
 }
 
+func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) { var req refreshRequest; if !decodeJSON(w, r, &req) { return }; session, err := h.store.RefreshSession(r.Context(), req.RefreshToken, r.UserAgent()); if err != nil { writeJSON(w, http.StatusUnauthorized, map[string]string{"error":"invalid or expired refresh token"}); return }; w.Header().Set("Authorization", "Bearer "+session.AccessToken); w.Header().Set("X-Refresh-Token", session.RefreshToken); writeJSON(w, http.StatusOK, map[string]string{"message":"session refreshed"}) }
+
+func (h *Handler) LogoutOtherSessions(w http.ResponseWriter, r *http.Request) { uid, _ := UserIDFromContext(r.Context()); sid, ok := SessionIDFromContext(r.Context()); if !ok { writeJSON(w, http.StatusConflict, map[string]string{"error":"session does not support device management"}); return }; if err := h.store.RevokeOtherSessions(r.Context(), uid, sid); err != nil { h.internalError(w, "revoke sessions", err); return }; writeJSON(w, http.StatusOK, map[string]string{"message":"other sessions revoked"}) }
+
+
 type profileRequest struct {
 	Name  string `json:"name"`
 	Bio   string `json:"bio"`
@@ -372,6 +389,31 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sanitizeUser(u))
+}
+
+const maxProfilePhotoSize = 5 << 20
+
+func (h *Handler) UploadProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	id, _ := UserIDFromContext(r.Context()); r.Body = http.MaxBytesReader(w, r.Body, maxProfilePhotoSize+1<<20)
+	if err := r.ParseMultipartForm(maxProfilePhotoSize + 1<<20); err != nil { writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error":"profile photo is too large"}); return }
+	file, _, err := r.FormFile("photo"); if err != nil { writeJSON(w, http.StatusBadRequest, map[string]string{"error":"profile photo is required"}); return }; defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxProfilePhotoSize+1)); if err != nil || len(data) > maxProfilePhotoSize { writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error":"profile photo must be at most 5 MB"}); return }
+	ext := map[string]string{"image/jpeg":"jpg", "image/png":"png", "image/webp":"webp"}[http.DetectContentType(data)]; if ext == "" { writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error":"profile photo must be JPEG, PNG or WebP"}); return }
+	dir := os.Getenv("PROFILE_PHOTO_DIR"); if dir == "" { dir = "data/profile-photos" }; if err := os.MkdirAll(dir, 0o750); err != nil { h.internalError(w, "create photo directory", err); return }
+	random := make([]byte, 12); if _, err := rand.Read(random); err != nil { h.internalError(w, "create photo key", err); return }; key := fmt.Sprintf("%d-%x.%s", id, random, ext)
+	tmp, err := os.CreateTemp(dir, ".upload-*"); if err != nil { h.internalError(w, "create photo", err); return }; tmpName := tmp.Name(); defer os.Remove(tmpName)
+	if _, err = tmp.Write(data); err == nil { err = tmp.Close() } else { _ = tmp.Close() }; if err == nil { err = os.Rename(tmpName, filepath.Join(dir, key)) }; if err != nil { h.internalError(w, "save photo", err); return }
+	old, err := h.users.ReplaceProfilePhoto(r.Context(), id, key); if err != nil { _ = os.Remove(filepath.Join(dir, key)); h.internalError(w, "save profile photo", err); return }; if oldPath := h.users.ProfilePhotoPath(old); oldPath != "" { _ = os.Remove(oldPath) }
+	u, err := h.users.FindByID(r.Context(), id); if err != nil { h.internalError(w, "find profile", err); return }; writeJSON(w, http.StatusOK, sanitizeUser(u))
+}
+
+func (h *Handler) RemoveProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	id, _ := UserIDFromContext(r.Context()); old, err := h.users.ReplaceProfilePhoto(r.Context(), id, ""); if err != nil { h.internalError(w, "remove profile photo", err); return }; if path := h.users.ProfilePhotoPath(old); path != "" { _ = os.Remove(path) }
+	u, err := h.users.FindByID(r.Context(), id); if err != nil { h.internalError(w, "find profile", err); return }; writeJSON(w, http.StatusOK, sanitizeUser(u))
+}
+
+func (h *Handler) ProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	id, _ := UserIDFromContext(r.Context()); key, err := h.users.ProfilePhoto(r.Context(), id); if err != nil { http.NotFound(w, r); return }; path := h.users.ProfilePhotoPath(key); if path == "" { http.NotFound(w, r); return }; http.ServeFile(w, r, path)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
